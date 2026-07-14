@@ -548,6 +548,12 @@ test('§4d بيعها — price paid now, −1 face, public, and ransom is legal
   const walked = play(offered, A.respondBiha('p3', false));
   eq(E.findToken(walked, 'p2-t0').holderId, 'p1', 'a refused sale leaves the token where it was');
   eq(E.player(walked, 'p1').face, 5, 'and costs no face');
+  eq(walked.activePlayerId, 'p1', 'a refused sale does NOT cost the seller her turn — she may still act');
+  // contrast §4b: a refused ساند DOES cost the offerer her turn (it is a public act)
+  const sanidWalk = run(setup(), [
+    A.pass('p0'), A.sanid('p1', 'p2', 'karam-3-2'), A.respondSanid('p2', false),
+  ]);
+  eq(sanidWalk.activePlayerId, 'p2', 'a refused ساند still spends the offerer\'s action');
 
   // ransom: selling the debt back to the debtor himself
   let r = play(build(), A.biha('p1', 'p2-t0', 'p2', { cardIds: ['kalima-1-1'], tokenIds: [] }));

@@ -78,8 +78,18 @@ const CONFIG = {
     RANSOM_RETURNS_TOKEN_TO_SUPPLY: true,
 
     // §4b: refusing offered help is "free and public" for the refuser. Silent on
-    // whether the offerer wasted their action. Treating the offer as the action.
-    REFUSED_OFFER_CONSUMES_TURN: true,
+    // whether the offerer wasted their action. A refused ساند IS a public act —
+    // §4b gives it spoken words ("ما أبي منّتك") and names it a legitimate move —
+    // so the offerer's turn is spent making an overture that was publicly rebuffed.
+    REFUSED_SANID_CONSUMES_TURN: true,
+
+    // §4d is silent on a refused بيعها. Unlike ساند, a declined sale is a non-event:
+    // the public announcement («طيبك صار عند فلان») fires only on a COMPLETED sale,
+    // so nothing was announced and nothing changed — the seller keeps their turn.
+    // This also matters for the playtest: بيعها is the mechanic RULES.md §11 exists
+    // to measure (target ≥2 sales/game), and taxing a failed sales pitch a whole
+    // turn suppresses the very behavior we're trying to observe.
+    REFUSED_BIHA_CONSUMES_TURN: false,
 
     // §4d: the buyer pays the price, so the buyer must agree to the sale.
     BIHA_REQUIRES_BUYER_CONSENT: true,
@@ -625,7 +635,7 @@ function respondSanid(s, a) {
   if (!a.accept) {
     log(s, 'sanidRefused', { playerId: target.id, callerId: caller.id, textAr: 'ما أبي منّتك' });
     s.pending = null;
-    if (CONFIG.GAPS.REFUSED_OFFER_CONSUMES_TURN) endTurn(s);
+    if (CONFIG.GAPS.REFUSED_SANID_CONSUMES_TURN) endTurn(s);
     return s;
   }
 
@@ -807,7 +817,7 @@ function respondBiha(s, a) {
   if (!a.accept) {
     log(s, 'bihaRefused', { playerId: pend.buyerId, sellerId: pend.sellerId, tokenId: pend.tokenId });
     s.pending = null;
-    if (CONFIG.GAPS.REFUSED_OFFER_CONSUMES_TURN) endTurn(s);
+    if (CONFIG.GAPS.REFUSED_BIHA_CONSUMES_TURN) endTurn(s);
     return s;
   }
   s.pending = null;
