@@ -60,6 +60,14 @@ const CONFIG = {
   SCORE_FOREIGN_TOKEN_OWNER: -1,
   SCORE_NAKRAN: 2,
 
+  /* --- Phase 3 telemetry (RULES.md §11). Politeness collapse — nobody sells,
+     nobody calls — is the #1 design risk; §11 commits ≥2 sales per game as the
+     playtest metric. summarizeGame() reads these, logic elsewhere never does. --- */
+  TELEMETRY: {
+    SCHEMA: 'wala-yhemmak/telemetry@1',
+    BIHA_TARGET_PER_GAME: 2,
+  },
+
   /* --- GAPS: RULES.md does not settle these. Defaults chosen below, each one
      flagged in the build report. Flip a switch here to change the reading. --- */
   GAPS: {
@@ -1122,12 +1130,76 @@ function assertInvariants(s, where = '') {
   return true;
 }
 
+/* --------------------------------------------------------------- telemetry ---
+   Phase 3. A pure read over the game log — answers RULES.md §11's playtest
+   questions, above all: did anyone actually sell? Every count is derived from
+   s.log and s.players; nothing is mutated. Call it on a finished game for the
+   end-of-game summary; called mid-game it summarizes the story so far.       */
+
+function summarizeGame(s) {
+  const of = (type) => s.log.filter((e) => e.type === type);
+  const bySide = (events) => ({
+    total: events.length,
+    maroof: events.filter((e) => e.side === 'maroof').length,
+    fazaa: events.filter((e) => e.side === 'fazaa').length,
+  });
+
+  const sales = of('biha');
+  const calls = of('itlubha');
+  const defaults = of('default');
+  const reckonings = of('reckoning');
+
+  const faces = s.players.map((p) => p.face);
+  const faceMin = Math.min(...faces);
+  const faceMax = Math.max(...faces);
+
+  return {
+    schema: CONFIG.TELEMETRY.SCHEMA,
+    players: s.players.length,
+    season: s.season,
+    gameOver: !!s.gameOver,
+    events: s.log.length,
+    biha: {
+      completed: sales.length,
+      ransoms: sales.filter((e) => e.ransom).length,
+      refused: of('bihaRefused').length,
+      target: CONFIG.TELEMETRY.BIHA_TARGET_PER_GAME,
+    },
+    itlubha: bySide(calls),
+    defaults: bySide(defaults),
+    muqassa: of('muqassa').length,
+    azm: { used: of('azm').length, players: s.players.length },
+    face: {
+      min: faceMin, max: faceMax, spread: faceMax - faceMin,
+      final: Object.fromEntries(s.players.map((p) => [p.id, p.face])),
+    },
+    // in season order; a season the game never reached shows reached: false
+    occasions: s.occasions.map((o, i) => {
+      const rows = reckonings.filter((e) => e.occasionId === o.id);
+      return {
+        season: i + 1, id: o.id, nameAr: o.nameAr,
+        reached: rows.length > 0,
+        met: rows.filter((e) => e.met).length,
+        failed: rows.filter((e) => !e.met).length,
+      };
+    }),
+    perPlayer: s.players.map((p) => ({
+      id: p.id, nameAr: p.nameAr,
+      biha: sales.filter((e) => e.playerId === p.id).length,
+      itlubha: calls.filter((e) => e.playerId === p.id).length,
+      defaults: defaults.filter((e) => e.playerId === p.id).length,
+      faceFinal: p.face,
+    })),
+    politenessCollapse: sales.length < CONFIG.TELEMETRY.BIHA_TARGET_PER_GAME,
+  };
+}
+
 /* ------------------------------------------------------------------ export --- */
 
 const ENGINE = {
   CONFIG, SUITS, SUIT_AR, OCCASION_POOL, DECK_SIZE,
   RuleError, createGame, reduce, A,
-  assertInvariants,
+  assertInvariants, summarizeGame,
   // read-only helpers, useful to the UI and the tests
   buildDeck, player, findToken, tokenLocation, freeTokens, tokensHeldBy,
   totalValue, suitTotals, meetsRequirement, currentOccasion, isNakran,

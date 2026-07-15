@@ -654,6 +654,69 @@ test('opposite sides do not settle — مقاصّة needs the SAME side', () => 
   throwsRule('NO_MATCHING_PAIR', () => E.reduce(s, A.muqassa('p0', 'p1')));
 });
 
+/* ======================================================= Phase 3 telemetry ===
+   summarizeGame() is a pure read over the log. Two scripted games with every
+   count worked out by hand; the fuzzer below re-checks its internal
+   consistency on 200 random games.                                           */
+
+test('Phase 3 telemetry — summarizeGame counts, hand-computed on a scripted season', () => {
+  // Season 1, all four §11 behaviors on stage: a معروف call that defaults, a
+  // refused sale, and a completed sale that is also a ransom.
+  const s = run(setup(), [
+    // cycle 1
+    A.sanid('p0', 'p1', 'wasata-1-1'), A.respondSanid('p1', true),   // p1-t0 معروف → p0
+    A.sanid('p1', 'p2', 'karam-3-2'), A.respondSanid('p2', true),    // p2-t0 فزعة → p1
+    A.pass('p2'), A.pass('p3'),
+    // cycle 2
+    A.itlubha('p0', 'p1-t0', { anyTwo: true }),
+    A.defaultDebt('p1'),                                             // معروف default: p1 −1
+    A.biha('p1', 'p2-t0', 'p3', { cardIds: ['karam-3-3'], tokenIds: [] }),
+    A.respondBiha('p3', false),                                      // refused — p1 keeps her turn
+    A.biha('p1', 'p2-t0', 'p2', { cardIds: ['kalima-1-1'], tokenIds: [] }),
+    A.respondBiha('p2', true),                                       // ransom sale: p1 −1
+    A.pass('p2'), A.pass('p3'),
+    // → الحساب: العرس (حضور 4 + كرم 3, −2). Nobody has حضور — all four fail.
+  ]);
+  eq(s.season, 2, 'the scripted season closed');
+
+  const t = E.summarizeGame(s);
+  eq(t.biha, { completed: 1, ransoms: 1, refused: 1, target: CONFIG.TELEMETRY.BIHA_TARGET_PER_GAME },
+    'one sale, and it was a ransom; one refused offer');
+  eq(t.itlubha, { total: 1, maroof: 1, fazaa: 0 }, 'one معروف call');
+  eq(t.defaults, { total: 1, maroof: 1, fazaa: 0 }, 'one معروف default');
+  eq(t.muqassa, 0);
+  eq(t.azm, { used: 0, players: 4 });
+  // faces: everyone −2 for العرس; نورة also paid the default (−1) and المنّة (−1)
+  eq(t.face, { min: 1, max: 3, spread: 2, final: { p0: 3, p1: 1, p2: 3, p3: 3 } }, 'season-1 faces');
+  const o1 = t.occasions[0];
+  eq([o1.season, o1.id, o1.reached, o1.met, o1.failed], [1, 'wedding', true, 0, 4], 'العرس: all four failed');
+  assert(t.occasions.slice(1).every((o) => !o.reached && o.met === 0 && o.failed === 0),
+    'unplayed seasons report reached: false');
+  eq(t.perPlayer.map((p) => [p.biha, p.itlubha, p.defaults]),
+    [[0, 1, 0], [1, 0, 1], [0, 0, 0], [0, 0, 0]], 'per-player counts');
+  eq(t.politenessCollapse, true, '1 sale < the §11 target of 2 → flagged');
+  eq({ players: t.players, season: t.season, gameOver: t.gameOver },
+    { players: 4, season: 2, gameOver: false }, 'a mid-game summary tells the story so far');
+});
+
+test('Phase 3 telemetry — عزم and مقاصّة are counted', () => {
+  const s = run(setup(), [
+    A.sanid('p0', 'p1', 'wasata-1-1'), A.respondSanid('p1', true),
+    A.sanid('p1', 'p0', 'wasata-2-1'), A.respondSanid('p0', true),
+    A.azm('p2', 'karam-2-1'),                                        // p2 hosts
+    A.respondAzm('p3', { cardId: 'karam-1-1' }),
+    A.respondAzm('p0', { cardId: 'kalima-2-1' }),
+    A.respondAzm('p1', { cardId: 'hudur-1-2' }),
+    A.pass('p3'),
+    A.muqassa('p0', 'p1'),                                           // free, same-side pair
+  ]);
+  const t = E.summarizeGame(s);
+  eq(t.azm, { used: 1, players: 4 }, 'the عزم was counted');
+  eq(t.muqassa, 1, 'the مقاصّة was counted');
+  eq(t.biha, { completed: 0, ransoms: 0, refused: 0, target: CONFIG.TELEMETRY.BIHA_TARGET_PER_GAME });
+  eq(t.politenessCollapse, true, 'no sales at all is the collapse case §11 fears');
+});
+
 /* ============================================================== the fuzzer ===
    200 random-but-legal games. Every invariant is re-asserted after every single
    action; every game must reach a real end state.                            */
@@ -779,6 +842,19 @@ test('fuzzer — 200 random games, every invariant re-checked after every action
     assert(s.finalScores.winnerIds.length >= 1, `seed ${seed}: nobody won`);
     eq(s.season, CONFIG.SEASONS, `seed ${seed}: ended on season 5`);
     assert(s.players.every((p) => p.dutyRow.length === 0), `seed ${seed}: duty rows not cleared`);
+
+    // Phase 3: the summary must agree with the raw log and with itself
+    const t = E.summarizeGame(s);
+    eq(t.biha.completed, s.log.filter((e) => e.type === 'biha').length, `seed ${seed}: summary sales ≠ log`);
+    eq(t.itlubha.maroof + t.itlubha.fazaa, t.itlubha.total, `seed ${seed}: اطلبها side split`);
+    eq(t.defaults.maroof + t.defaults.fazaa, t.defaults.total, `seed ${seed}: default side split`);
+    eq(t.perPlayer.reduce((a, p) => a + p.biha, 0), t.biha.completed, `seed ${seed}: per-player sales sum`);
+    eq(t.perPlayer.reduce((a, p) => a + p.itlubha, 0), t.itlubha.total, `seed ${seed}: per-player calls sum`);
+    eq(t.perPlayer.reduce((a, p) => a + p.defaults, 0), t.defaults.total, `seed ${seed}: per-player defaults sum`);
+    eq(t.occasions.reduce((a, o) => a + o.met + o.failed, 0), nPlayers * CONFIG.SEASONS,
+      `seed ${seed}: reckonings ≠ players × seasons`);
+    eq(t.face.final, Object.fromEntries(s.players.map((p) => [p.id, p.face])), `seed ${seed}: summary faces`);
+    eq(t.politenessCollapse, t.biha.completed < CONFIG.TELEMETRY.BIHA_TARGET_PER_GAME, `seed ${seed}: collapse flag`);
 
     tally.games++;
     tally.biha += s.log.filter((e) => e.type === 'biha').length;
