@@ -7,7 +7,7 @@
 <style>
 :root{
   --bg:#f3ead9; --panel:#fffaf0; --ink:#33261a; --muted:#8a7660; --line:#e0d3bb;
-  --accent:#8a5a2b; --accent-ink:#fff8ee; --good:#2e7d4f; --bad:#b3402e; --warn:#9a6a00;
+  --accent:#8a5a2b; --accent-ink:#fff8ee; --good:#2e7d4f; --bad:#b3402e; --warn:#9a6a00; --gold:#b08a3e;
   --hudur:#1f6e8c; --karam:#c07a2c; --wasata:#7b4fa3; --kalima:#a6453f;
   --pc0:#0e7490; --pc1:#b45309; --pc2:#6d28d9; --pc3:#be123c; --pc4:#15803d; --pc5:#a16207;
 }
@@ -41,26 +41,62 @@ h1,h2,h3{margin:.2em 0; font-weight:700}
 .chip.pick{cursor:pointer}
 .chip.sel{outline:3px solid var(--accent)}
 .card{
-  display:inline-block; vertical-align:top; width:74px; min-height:92px; margin:3px;
+  display:inline-flex; flex-direction:column; vertical-align:top; width:74px; min-height:96px; margin:3px;
   background:#fff; border:1px solid var(--line); border-radius:10px; text-align:center;
-  border-top:7px solid var(--muted); padding:6px 2px; position:relative;
+  padding:0 0 5px; position:relative; overflow:hidden;
 }
-.card.pickable{cursor:pointer}
+.card.pickable, .card[data-a="zoom"]{cursor:pointer}
 .card.sel{outline:3px solid var(--accent); transform:translateY(-3px)}
-.card .c-val{font-size:1.7em; font-weight:800; line-height:1.1}
-.card .c-suit{font-weight:700}
+.suit-hudur{--sc:var(--hudur)} .suit-karam{--sc:var(--karam)}
+.suit-wasata{--sc:var(--wasata)} .suit-kalima{--sc:var(--kalima)}
+.card .c-sadu{display:block; width:100%; height:9px; color:var(--sc); flex:none}
+.card .c-val{
+  position:absolute; top:12px; inset-inline-start:5px; font-size:1.25em; font-weight:800; line-height:1;
+  color:var(--sc); text-align:center;
+}
+.card .c-val small{display:block; font-size:.5em; font-weight:600; color:var(--muted); margin-top:1px}
+.card .c-glyph{width:34px; margin:8px auto 0; color:var(--sc); flex:none}
+.card .c-glyph svg{display:block; width:100%; height:auto}
+.card .c-pips{color:var(--sc); font-size:.5em; letter-spacing:.25em; text-indent:.25em; line-height:1; margin-top:2px}
+.card .c-suit{font-weight:700; color:var(--sc); margin-top:auto; padding-top:2px}
 .card .c-en{font-size:.62em; color:var(--muted)}
-.card.mini{width:52px; min-height:60px; margin:2px; padding:3px 1px; border-top-width:5px}
-.card.mini .c-val{font-size:1.15em}
+.card.mini{width:52px; min-height:66px; margin:2px}
+.card.mini .c-sadu{height:6px}
+.card.mini .c-val{font-size:.95em; top:9px; inset-inline-start:3px}
+.card.mini .c-val small{display:none}
+.card.mini .c-glyph{width:24px; margin-top:6px}
+.card.mini .c-pips{display:none}
 .card.mini .c-suit{font-size:.8em}
 .card.mini .c-en{display:none}
-.suit-hudur{border-top-color:var(--hudur)} .suit-hudur .c-suit{color:var(--hudur)}
-.suit-karam{border-top-color:var(--karam)} .suit-karam .c-suit{color:var(--karam)}
-.suit-wasata{border-top-color:var(--wasata)} .suit-wasata .c-suit{color:var(--wasata)}
-.suit-kalima{border-top-color:var(--kalima)} .suit-kalima .c-suit{color:var(--kalima)}
-.occbox{border:2px solid var(--accent); border-radius:12px; padding:8px 12px; background:#fff8ea}
-.occbox.up{border-style:dashed; opacity:.85; border-color:var(--muted)}
-.occbox .req{font-weight:700}
+.occbox{border:1px solid var(--line); border-radius:12px; background:#fff8ea; overflow:hidden}
+.occbox .o-sadu{display:block; width:100%; height:10px; color:var(--gold)}
+.occbox.up .o-sadu{opacity:.45}
+.occbox .o-body{padding:5px 12px 8px}
+.occbox.up{border-style:dashed; opacity:.85}
+.occbox .req{font-weight:700; margin:2px 0}
+.reqchip{
+  display:inline-block; border:1.5px solid var(--sc, var(--ink)); color:var(--sc, var(--ink));
+  border-radius:999px; padding:0 10px; margin:1px 0 1px 4px; font-weight:700; font-size:.92em; background:#fff;
+}
+.tok{display:inline-block; width:15px; height:15px; vertical-align:-2px; margin-inline-end:2px}
+.curtain .backart{width:118px; margin-bottom:14px; filter:drop-shadow(0 6px 14px rgba(0,0,0,.45))}
+.curtain .backart svg{display:block; width:100%; height:auto; border-radius:9px}
+.overlay{position:fixed; inset:0; background:rgba(30,21,12,.55); z-index:60; display:flex; align-items:center; justify-content:center; padding:16px}
+.overlay .ov-bg{position:absolute; inset:0}
+.overlay .sheet{
+  position:relative; background:var(--panel); border:1px solid var(--line); border-radius:16px;
+  max-width:680px; width:100%; max-height:92vh; overflow-y:auto; padding:14px 16px;
+}
+.suitgrid{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px}
+@media (max-width:560px){ .suitgrid{grid-template-columns:1fr} }
+.suittile{border:1px solid var(--line); border-radius:12px; overflow:hidden; background:#fff}
+.suittile.focus{outline:3px solid var(--accent)}
+.suittile .art{aspect-ratio:4/3; display:flex; align-items:center; justify-content:center; background:#fdf7ea; color:var(--sc)}
+.suittile .art svg{width:36%; height:auto}
+.suittile .art img{width:100%; height:100%; object-fit:cover; display:block}
+.suittile .meta{padding:6px 10px 8px; border-top:4px solid var(--sc)}
+.suittile .meta b{color:var(--sc); font-size:1.05em}
+.suittile .meta .line{font-size:.82em; color:var(--muted)}
 .headerbar{display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between}
 .occwrap{display:grid; grid-template-columns:1fr 1fr; gap:8px}
 @media (max-width:640px){ .occwrap{grid-template-columns:1fr} }
@@ -1258,6 +1294,74 @@ const SUIT_EN = { hudur:'Presence', karam:'Generosity', wasata:'Wasta', kalima:'
 const SIDE_AR = { maroof:'معروف', fazaa:'فزعة' };
 const DEFAULT_NAMES = ['حمد','نورة','فهد','مريم','خالد','سارة'];
 
+/* ---------------------------------------------------------------- artwork ---
+   "Sadu emblems" direction (approved from the preview page). Everything is
+   inline SVG — no image assets, no network. Each emblem is what RULES.md §1
+   says the card IS: حضور = the majlis door, كرم = the dallah, وساطة = the
+   phone call, كلمة = the seal on your word.                                  */
+const AR_NUM = { 0:'٠', 1:'١', 2:'٢', 3:'٣', 4:'٤', 5:'٥', 6:'٦', 7:'٧', 8:'٨', 9:'٩' };
+const SUIT_GLYPH = {
+  hudur: `<svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true">
+    <path d="M50 1l4.5 5.5L50 12l-4.5-5.5z"/>
+    <path d="M18 90V46Q18 20 50 10q32 10 32 36v44H70V50q0-20-20-27-20 7-20 27v40z"/>
+    <rect x="13" y="90" width="74" height="5" rx="2"/></svg>`,
+  karam: `<svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true">
+    <path d="M50 13l3.5 4.5L50 22l-3.5-4.5z"/>
+    <circle cx="50" cy="26" r="4"/>
+    <path d="M42 42h16l-5-13h-6z"/>
+    <path d="M40 74C30 66 30 48 42 42h16c12 6 12 24 2 32z"/>
+    <path d="M36 84h28l-4-10H40z"/>
+    <path d="M41 46C30 44 23 34 24 21l7-2c0 11 5 17 13 21z"/>
+    <path d="M58 44c14 2 16 18 3 24" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg>`,
+  wasata: `<svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true">
+    <path d="M22 50Q50 20 78 50" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round"/>
+    <ellipse cx="20" cy="53" rx="12" ry="8.5" transform="rotate(-35 20 53)"/>
+    <ellipse cx="80" cy="53" rx="12" ry="8.5" transform="rotate(35 80 53)"/>
+    <path d="M50 58c9 6-9 13 0 19s-9 13 0 19" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/></svg>`,
+  kalima: `<svg viewBox="0 0 100 100" fill="currentColor" aria-hidden="true">
+    <circle cx="50" cy="17" r="7"/>
+    <path d="M46 23h8l3 19H43z"/>
+    <path d="M32 42h36l5 14H27z"/>
+    <ellipse cx="50" cy="78" rx="21" ry="9.5" fill="none" stroke="currentColor" stroke-width="3.5"/>
+    <path d="M37 78q6.5-6.5 13 0t13 0" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>`,
+};
+function saduBand(cls){
+  return `<svg class="${cls}" viewBox="0 0 120 14" preserveAspectRatio="none" aria-hidden="true">
+    <rect width="120" height="14" fill="currentColor" opacity=".14"/>
+    <g fill="currentColor">
+      <path d="M10 7l5.5-5 5.5 5-5.5 5z"/><path d="M32 7l5.5-5 5.5 5-5.5 5z"/>
+      <path d="M54 7l5.5-5 5.5 5-5.5 5z"/><path d="M76 7l5.5-5 5.5 5-5.5 5z"/>
+      <path d="M98 7l5.5-5 5.5 5-5.5 5z"/>
+      <path d="M25 7l2.5-2.3 2.5 2.3-2.5 2.3z" opacity=".55"/><path d="M47 7l2.5-2.3 2.5 2.3-2.5 2.3z" opacity=".55"/>
+      <path d="M69 7l2.5-2.3 2.5 2.3-2.5 2.3z" opacity=".55"/><path d="M91 7l2.5-2.3 2.5 2.3-2.5 2.3z" opacity=".55"/>
+    </g></svg>`;
+}
+function cardBackSVG(){
+  const cells = [];
+  for (let r = 0; r < 6; r++) for (let c = 0; c < 5; c++) {
+    const x = 7.4 + c * 14.8, y = 7.9 + r * 15.8;
+    cells.push(`<path d="M${x} ${y - 6}l6 6-6 6-6-6z"/>`);
+  }
+  return `<svg viewBox="0 0 74 95" aria-hidden="true">
+    <rect width="74" height="95" rx="4" fill="#33261a"/>
+    <g fill="none" stroke="#c9a35c" stroke-width=".8" opacity=".5">${cells.join('')}</g>
+    <rect x="12" y="36" width="50" height="23" rx="6" fill="#33261a" stroke="#c9a35c" stroke-width="1.2"/>
+    <text x="37" y="51.5" text-anchor="middle" fill="#f3ead9" font-weight="700" font-size="9.5"
+      font-family="'Segoe UI',Tahoma,'Noto Naskh Arabic',sans-serif">ولا يهمّك</text>
+  </svg>`;
+}
+/* wording paraphrases the meaning column of RULES.md §1 */
+const SUIT_MEANING = {
+  hudur:  { ar:'جسمك في المكان — الحضور نفسه هو المعروف',        en:'Showing up' },
+  karam:  { ar:'القهوة والذبيحة والباب المفتوح',                  en:'Hospitality' },
+  wasata: { ar:'المكالمة التي تختصر الطابور',                     en:'Connections' },
+  kalima: { ar:'اسمك يسند اسمه',                                  en:'Vouching' },
+};
+/* Full-art illustrations for the suit gallery (the approved hybrid).
+   Data-URI images drop in here when the asset files land; an empty string
+   falls back to the emblem, so the gallery works either way. */
+const SUIT_ART = { hudur:'', karam:'', wasata:'', kalima:'' };
+
 let G = null;
 let UI = {
   stage: 'home',        // home | curtain | play | interlude | end
@@ -1269,6 +1373,7 @@ let UI = {
   interlude: null,
   endEvents: null,
   toast: null,
+  overlay: null,        // {suit|null} — the الطوائف gallery / card zoom
 };
 let toastTimer = null;
 
@@ -1448,27 +1553,52 @@ function cardHTML(c, opts = {}){
   if (opts.mini) cls.push('mini');
   if (opts.pick) cls.push('pickable');
   if (opts.selected) cls.push('sel');
-  const data = opts.pick ? ` data-a="${opts.pick}" data-id="${c.id}"` : '';
+  const data = opts.pick
+    ? ` data-a="${opts.pick}" data-id="${c.id}"`
+    : ` data-a="zoom" data-suit="${c.suit}"`;
   return `<div class="${cls.join(' ')}"${data}>
-    <div class="c-val">${c.value}</div>
+    ${saduBand('c-sadu')}
+    <div class="c-val">${AR_NUM[c.value]}<small>${c.value}</small></div>
+    <div class="c-glyph">${SUIT_GLYPH[c.suit]}</div>
+    <div class="c-pips">${'◆'.repeat(c.value)}</div>
     <div class="c-suit">${E.SUIT_AR[c.suit]}</div>
     <div class="c-en">${SUIT_EN[c.suit]}</div>
   </div>`;
 }
 function sideHTML(side){ return `<span class="sidechip ${side}">${SIDE_AR[side]}</span>`; }
+/* a debt token drawn as a disc in the owner's seat color:
+   outline diamond = معروف (light), filled diamond = فزعة (heavy), none = free supply */
+function tokenDisc(ownerId, side){
+  const mark = side === 'fazaa'
+    ? '<path d="M8 2.5l4.2 5.5L8 13.5 3.8 8z" fill="#fff8ee"/>'
+    : side === 'maroof'
+      ? '<path d="M8 3.5l3.4 4.5L8 12.5 4.6 8z" fill="none" stroke="#fff8ee" stroke-width="1.6"/>'
+      : '';
+  return `<svg class="tok" viewBox="0 0 16 16" aria-hidden="true">
+    <circle cx="8" cy="8" r="7" fill="${seatColor(ownerId)}"/>${mark}</svg>`;
+}
 function tokenChip(t, opts = {}){
   const cls = ['chip']; if (opts.pick) cls.push('pick'); if (opts.selected) cls.push('sel');
   const data = opts.pick ? ` data-a="${opts.pick}" data-id="${t.id}"` : '';
   return `<span class="${cls.join(' ')}" style="border-color:${seatColor(t.ownerId)}"${data}>
-    ${sideHTML(t.side)} — دين ${esc(N(t.ownerId))}</span>`;
+    ${tokenDisc(t.ownerId, t.side)}${sideHTML(t.side)} — دين ${esc(N(t.ownerId))}</span>`;
 }
 
+function reqChips(occ){
+  if ('anyTotal' in occ.requirement)
+    return `<span class="reqchip">أي بطاقات بمجموع ${occ.requirement.anyTotal}</span>`;
+  return Object.entries(occ.requirement).map(([s, v]) =>
+    `<span class="reqchip suit-${s}">${E.SUIT_AR[s]} ${v}</span>`).join('');
+}
 function occasionHTML(occ, label, upcoming){
   return `<div class="occbox ${upcoming ? 'up' : ''}">
+    ${saduBand('o-sadu')}
+    <div class="o-body">
     <div class="subtle">${label}</div>
     <h3>${esc(occ.nameAr)}</h3>
-    <div class="req">${reqText(occ)}</div>
+    <div class="req">${reqChips(occ)}</div>
     <div class="subtle">نجاح +${occ.reward} · إخفاق −${occ.penalty} · الوجاهة +${CFG.WAJAHA_BONUS}</div>
+    </div>
   </div>`;
 }
 
@@ -1500,8 +1630,8 @@ function playerBoxHTML(p){
       <span class="chip face">الوجاهة ${p.face}</span> ${tags.join(' ')}</div>
     <div class="line">مجلسه (${dutyProgressHTML(p)}):</div>
     <div class="duty">${p.dutyRow.length ? bySuit(p.dutyRow).map((c) => cardHTML(c, { mini: true })).join('') : '<span class="subtle">— فاضي —</span>'}</div>
-    <div class="line">قطعه: ${free} حرّة${burned ? ` · ${burned} محروقة (نكران)` : ''}
-      ${outs.map((t) => `<span class="chip">${sideHTML(t.side)} عند ${esc(N(t.holderId))}</span>`).join('')}</div>
+    <div class="line">قطعه: ${Array.from({ length: free }, () => tokenDisc(p.id, null)).join('')} ${free} حرّة${burned ? ` · ${burned} محروقة (نكران)` : ''}
+      ${outs.map((t) => `<span class="chip">${tokenDisc(p.id, t.side)}${sideHTML(t.side)} عند ${esc(N(t.holderId))}</span>`).join('')}</div>
     <div class="line">بيده: يد من ${p.hand.length} بطاقة
       ${holds.map((t) => tokenChip(t)).join('')}
       ${p.nakranHeld.map((m) => `<span class="chip" style="border-color:var(--bad)">نكران على ${esc(N(m.debtorId))} (+${CFG.SCORE_NAKRAN})</span>`).join('')}</div>
@@ -1516,6 +1646,7 @@ function render(){
   else if (UI.stage === 'play') el.innerHTML = renderPlay();
   else if (UI.stage === 'interlude') el.innerHTML = renderInterlude();
   else if (UI.stage === 'end') el.innerHTML = renderEnd();
+  if (UI.overlay) el.insertAdjacentHTML('beforeend', renderSuitOverlay());
   const t = document.getElementById('toast');
   if (t) t.remove();
   if (UI.toast) {
@@ -1525,10 +1656,38 @@ function render(){
   }
 }
 
+/* the suit gallery: tap any card (or الطوائف in the header) to open it.
+   Shows the full illustration when SUIT_ART has one, else the emblem large. */
+function renderSuitOverlay(){
+  const focus = UI.overlay && UI.overlay.suit;
+  const comp = Object.entries(CFG.SUIT_COMPOSITION)
+    .map(([v, n]) => `${AR_NUM[n] || n}×${AR_NUM[v] || v}`).join(' · ');
+  const tiles = E.SUITS.map((s) => `
+    <div class="suittile suit-${s} ${focus === s ? 'focus' : ''}">
+      <div class="art">${SUIT_ART[s] ? `<img src="${SUIT_ART[s]}" alt="${E.SUIT_AR[s]}">` : SUIT_GLYPH[s]}</div>
+      <div class="meta">
+        <b>${E.SUIT_AR[s]}</b> <span class="en">${SUIT_EN[s]}</span>
+        <div class="line">${SUIT_MEANING[s].ar}</div>
+        <div class="line en">${SUIT_MEANING[s].en} · ${comp}</div>
+      </div>
+    </div>`).join('');
+  return `<div class="overlay">
+    <div class="ov-bg" data-a="suitsclose"></div>
+    <div class="sheet">
+      <div class="headerbar"><h3>طوائف المعروف <span class="en">the four suits</span></h3>
+        <button class="btn sec" data-a="suitsclose">إغلاق</button></div>
+      <div class="suitgrid">${tiles}</div>
+    </div>
+  </div>`;
+}
+
 function renderHome(){
   return `<div style="text-align:center; margin-top:36px">
     <h1 style="font-size:2.4em">ولا يهمّك</h1>
     <div class="subtle">لعبة المعروف والدَّين والخيانة <span class="en">Wala Yhemmak — favors, debts, betrayal</span></div>
+    <div style="display:flex; justify-content:center; gap:18px; margin-top:16px">
+      ${E.SUITS.map((s) => `<span class="suit-${s}" style="width:36px; color:var(--sc)" data-a="zoom" data-suit="${s}">${SUIT_GLYPH[s]}</span>`).join('')}
+    </div>
   </div>
   <div class="panel" style="max-width:460px; margin:20px auto">
     <h3>اللاعبون <span class="en">4–6 players, one device</span></h3>
@@ -1558,6 +1717,7 @@ function renderCurtain(){
   const name = N(UI.viewerId);
   return `<div class="curtain">
     ${UI.announce.length ? `<div class="news">${UI.announce.map((l) => `<div>${esc(l)}</div>`).join('')}</div>` : ''}
+    <div class="backart">${cardBackSVG()}</div>
     <div>سلّم الجهاز إلى</div>
     <div class="who" style="color:#ffd9a0">${esc(name)}</div>
     <div class="hint">${esc(curtainHint())}</div>
@@ -1579,6 +1739,7 @@ function renderPlay(){
       <span class="chip tag">الدورة ${G.cycle}/${CFG.CYCLES_PER_SEASON}</span>
       <span class="chip tag">★ الصدارة: ${esc(N(G.sadaraId))}</span>
       <span class="chip tag">الرزمة: ${G.deck.length}</span>
+      <span class="chip tag pick" data-a="suits">🎴 الطوائف</span>
     </div>
   </div>
   <div class="occwrap">
@@ -1932,7 +2093,7 @@ const HANDLE = {
     if (names.length < CFG.PLAYERS_MIN) { toast(`نحتاج ${CFG.PLAYERS_MIN} أسماء على الأقل`); return; }
     if (new Set(names).size !== names.length) { toast('الأسماء متكررة — ميّزوها'); return; }
     G = E.createGame({ playerNames: names, seed: (Math.random() * 2 ** 31) | 0 });
-    UI = { ...UI, wizard: null, handoff: null, announce: [], publicLog: [], interlude: null, endEvents: null, toast: null };
+    UI = { ...UI, wizard: null, handoff: null, announce: [], publicLog: [], interlude: null, endEvents: null, toast: null, overlay: null };
     routeToViewer();
   },
   reveal(){ UI.stage = 'play'; render(); },
@@ -1971,6 +2132,9 @@ const HANDLE = {
   biharefuse(){ bihaFinish(false); },
   bihaconsentyes(){ dispatch(A.respondBiha(UI.viewerId, true)); },
   bihaconsentno(){ dispatch(A.respondBiha(UI.viewerId, false)); },
+  suits(){ UI.overlay = { suit: null }; render(); },
+  zoom(d){ UI.overlay = { suit: d.suit }; render(); },
+  suitsclose(){ UI.overlay = null; render(); },
   interludenext(){
     const ended = UI.interlude.ended;
     UI.interlude = null;
