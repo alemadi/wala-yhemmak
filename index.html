@@ -7,7 +7,7 @@
 <style>
 :root{
   --bg:#f3ead9; --panel:#fffaf0; --ink:#33261a; --muted:#8a7660; --line:#e0d3bb;
-  --accent:#8a5a2b; --accent-ink:#fff8ee; --good:#2e7d4f; --bad:#b3402e; --warn:#9a6a00;
+  --accent:#8a5a2b; --accent-ink:#fff8ee; --good:#2e7d4f; --bad:#b3402e; --warn:#9a6a00; --gold:#d4af5f;
   --hudur:#1f6e8c; --karam:#c07a2c; --wasata:#7b4fa3; --kalima:#a6453f;
   --pc0:#0e7490; --pc1:#b45309; --pc2:#6d28d9; --pc3:#be123c; --pc4:#15803d; --pc5:#a16207;
 }
@@ -40,24 +40,41 @@ h1,h2,h3{margin:.2em 0; font-weight:700}
 .chip.tag{background:#efe4cd}
 .chip.pick{cursor:pointer}
 .chip.sel{outline:3px solid var(--accent)}
+/* Coup-style cards: full-bleed suit art, bottom name banner, corner value medallion.
+   Suit color-coding lives in --sc (medallion ring + banner hairline).            */
 .card{
-  display:inline-block; vertical-align:top; width:74px; min-height:92px; margin:3px;
-  background:#fff; border:1px solid var(--line); border-radius:10px; text-align:center;
-  border-top:7px solid var(--muted); padding:6px 2px; position:relative;
+  position:relative; display:inline-block; vertical-align:top; overflow:hidden;
+  width:74px; aspect-ratio:5/7; margin:3px; border-radius:10px; text-align:center;
+  background:#160e06; font-size:9.5px; --sc:var(--muted);
+  box-shadow:0 2px 8px rgba(0,0,0,.35);
 }
+.card::before{ /* thin gold inner frame */
+  content:""; position:absolute; inset:3px; border-radius:7px;
+  border:1px solid rgba(212,175,95,.55); pointer-events:none; z-index:3;
+}
+.card .art{position:absolute; inset:0; width:100%; height:100%; object-fit:cover}
 .card.pickable{cursor:pointer}
-.card.sel{outline:3px solid var(--accent); transform:translateY(-3px)}
-.card .c-val{font-size:1.7em; font-weight:800; line-height:1.1}
-.card .c-suit{font-weight:700}
-.card .c-en{font-size:.62em; color:var(--muted)}
-.card.mini{width:52px; min-height:60px; margin:2px; padding:3px 1px; border-top-width:5px}
-.card.mini .c-val{font-size:1.15em}
-.card.mini .c-suit{font-size:.8em}
-.card.mini .c-en{display:none}
-.suit-hudur{border-top-color:var(--hudur)} .suit-hudur .c-suit{color:var(--hudur)}
-.suit-karam{border-top-color:var(--karam)} .suit-karam .c-suit{color:var(--karam)}
-.suit-wasata{border-top-color:var(--wasata)} .suit-wasata .c-suit{color:var(--wasata)}
-.suit-kalima{border-top-color:var(--kalima)} .suit-kalima .c-suit{color:var(--kalima)}
+.card.sel{outline:3px solid var(--gold); transform:translateY(-3px)}
+.card .c-val{
+  position:absolute; top:5px; inset-inline-start:5px; z-index:2;
+  width:1.8em; height:1.8em; font-size:1.5em; font-weight:800; border-radius:50%;
+  background:rgba(12,7,3,.88); border:2px solid var(--sc); color:#f3e7c9;
+  display:flex; align-items:center; justify-content:center; box-shadow:0 1px 4px rgba(0,0,0,.5);
+}
+.card .c-banner{
+  position:absolute; inset-inline:0; bottom:0; z-index:2; padding:26% 2px 6%;
+  background:linear-gradient(to top, rgba(12,7,3,.95) 38%, rgba(12,7,3,.55) 68%, transparent);
+}
+.card .c-banner::before{ /* suit-colored hairline */
+  content:""; position:absolute; top:0; inset-inline:12%; height:2px; border-radius:2px;
+  background:var(--sc);
+}
+.card .c-suit{font-size:1.35em; font-weight:800; color:#f3e7c9; line-height:1.15; text-shadow:0 1px 2px #000}
+.card .c-en{display:none}
+.card.mini{width:52px; font-size:7.5px; margin:2px}
+.card.back .c-val, .card.back .c-banner{display:none}
+.suit-hudur{--sc:var(--hudur)} .suit-karam{--sc:var(--karam)}
+.suit-wasata{--sc:var(--wasata)} .suit-kalima{--sc:var(--kalima)}
 .occbox{border:2px solid var(--accent); border-radius:12px; padding:8px 12px; background:#fff8ea}
 .occbox.up{border-style:dashed; opacity:.85; border-color:var(--muted)}
 .occbox .req{font-weight:700}
@@ -1255,6 +1272,17 @@ const E = window.ENGINE;
 const A = E.A;
 const CFG = E.CONFIG;
 const SUIT_EN = { hudur:'Presence', karam:'Generosity', wasata:'Wasta', kalima:'The Word' };
+/* Card artwork (Coup-style set). Hosted on the generation CDN for now — this
+   session's network policy blocks vendoring the files into the repo; swap
+   these to local /assets paths once the images are committed. */
+const ART = {
+  hudur:  'https://d8j0ntlcm91z4.cloudfront.net/user_3GBHS1FBMMdIx9mNLLM7aQoNmtt/hf_20260715_160827_a6f8258e-5ba6-42b6-95a9-93e3d6c5bf40_min.webp',
+  karam:  'https://d8j0ntlcm91z4.cloudfront.net/user_3GBHS1FBMMdIx9mNLLM7aQoNmtt/hf_20260715_160830_86c8ee7c-e85c-4ec5-92a5-57b7dab33b9b_min.webp',
+  wasata: 'https://d8j0ntlcm91z4.cloudfront.net/user_3GBHS1FBMMdIx9mNLLM7aQoNmtt/hf_20260715_160835_2c648aba-953d-456e-83aa-8dfcb35dd932_min.webp',
+  kalima: 'https://d8j0ntlcm91z4.cloudfront.net/user_3GBHS1FBMMdIx9mNLLM7aQoNmtt/hf_20260715_160839_34d18fdb-20de-4668-9406-62d46a23f17d_min.webp',
+  back:   'https://d8j0ntlcm91z4.cloudfront.net/user_3GBHS1FBMMdIx9mNLLM7aQoNmtt/hf_20260715_160842_74c92140-31ca-4a5a-9097-b160197b3f36_min.webp',
+};
+for (const url of Object.values(ART)) { new Image().src = url; } // warm the cache before first hand render
 const SIDE_AR = { maroof:'معروف', fazaa:'فزعة' };
 const DEFAULT_NAMES = ['حمد','نورة','فهد','مريم','خالد','سارة'];
 
@@ -1449,10 +1477,13 @@ function cardHTML(c, opts = {}){
   if (opts.pick) cls.push('pickable');
   if (opts.selected) cls.push('sel');
   const data = opts.pick ? ` data-a="${opts.pick}" data-id="${c.id}"` : '';
-  return `<div class="${cls.join(' ')}"${data}>
+  return `<div class="${cls.join(' ')}"${data} title="${SUIT_EN[c.suit]} ${c.value}">
+    <img class="art" src="${ART[c.suit]}" alt="">
     <div class="c-val">${c.value}</div>
-    <div class="c-suit">${E.SUIT_AR[c.suit]}</div>
-    <div class="c-en">${SUIT_EN[c.suit]}</div>
+    <div class="c-banner">
+      <div class="c-suit">${E.SUIT_AR[c.suit]}</div>
+      <div class="c-en">${SUIT_EN[c.suit]}</div>
+    </div>
   </div>`;
 }
 function sideHTML(side){ return `<span class="sidechip ${side}">${SIDE_AR[side]}</span>`; }
@@ -1558,6 +1589,7 @@ function renderCurtain(){
   const name = N(UI.viewerId);
   return `<div class="curtain">
     ${UI.announce.length ? `<div class="news">${UI.announce.map((l) => `<div>${esc(l)}</div>`).join('')}</div>` : ''}
+    <div class="card back" style="width:84px; margin-bottom:12px"><img class="art" src="${ART.back}" alt=""></div>
     <div>سلّم الجهاز إلى</div>
     <div class="who" style="color:#ffd9a0">${esc(name)}</div>
     <div class="hint">${esc(curtainHint())}</div>
