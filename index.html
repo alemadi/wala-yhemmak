@@ -96,6 +96,17 @@ table.score th, table.score td{border-bottom:1px solid var(--line); padding:6px 
 .sidechip{font-weight:700}
 .sidechip.fazaa{color:var(--bad)} .sidechip.maroof{color:var(--good)}
 .bignote{background:#fff3df; border:1px dashed var(--accent); border-radius:10px; padding:8px 12px; margin:8px 0}
+.metricgrid{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; margin:10px 0}
+.metric{background:#fff; border:1px solid var(--line); border-radius:12px; padding:8px 10px; text-align:center}
+.metric .m-val{font-size:1.7em; font-weight:800; line-height:1.15}
+.metric .m-label{font-weight:700; font-size:.92em}
+.metric .m-sub{font-size:.72em; color:var(--muted)}
+.metric.flag-ok{border-color:var(--good); border-width:2px}
+.metric.flag-bad{border-color:var(--bad); border-width:2px; background:#fdf1ee}
+.bar{background:#efe4cd; border-radius:6px; height:14px; overflow:hidden; direction:ltr}
+.bar > i{display:block; height:100%; background:var(--bad)}
+pre.json{direction:ltr; text-align:left; background:#2b1f14; color:#f6eddb; border-radius:10px;
+  padding:10px 12px; font-size:.78em; overflow-x:auto; max-height:260px}
 </style>
 </head>
 <body>
@@ -163,6 +174,14 @@ const CONFIG = {
   SCORE_FOREIGN_TOKEN_HOLDER: 1,
   SCORE_FOREIGN_TOKEN_OWNER: -1,
   SCORE_NAKRAN: 2,
+
+  /* --- Phase 3 telemetry (RULES.md §11). Politeness collapse — nobody sells,
+     nobody calls — is the #1 design risk; §11 commits ≥2 sales per game as the
+     playtest metric. summarizeGame() reads these, logic elsewhere never does. --- */
+  TELEMETRY: {
+    SCHEMA: 'wala-yhemmak/telemetry@1',
+    BIHA_TARGET_PER_GAME: 2,
+  },
 
   /* --- GAPS: RULES.md does not settle these. Defaults chosen below, each one
      flagged in the build report. Flip a switch here to change the reading. --- */
@@ -1226,12 +1245,76 @@ function assertInvariants(s, where = '') {
   return true;
 }
 
+/* --------------------------------------------------------------- telemetry ---
+   Phase 3. A pure read over the game log — answers RULES.md §11's playtest
+   questions, above all: did anyone actually sell? Every count is derived from
+   s.log and s.players; nothing is mutated. Call it on a finished game for the
+   end-of-game summary; called mid-game it summarizes the story so far.       */
+
+function summarizeGame(s) {
+  const of = (type) => s.log.filter((e) => e.type === type);
+  const bySide = (events) => ({
+    total: events.length,
+    maroof: events.filter((e) => e.side === 'maroof').length,
+    fazaa: events.filter((e) => e.side === 'fazaa').length,
+  });
+
+  const sales = of('biha');
+  const calls = of('itlubha');
+  const defaults = of('default');
+  const reckonings = of('reckoning');
+
+  const faces = s.players.map((p) => p.face);
+  const faceMin = Math.min(...faces);
+  const faceMax = Math.max(...faces);
+
+  return {
+    schema: CONFIG.TELEMETRY.SCHEMA,
+    players: s.players.length,
+    season: s.season,
+    gameOver: !!s.gameOver,
+    events: s.log.length,
+    biha: {
+      completed: sales.length,
+      ransoms: sales.filter((e) => e.ransom).length,
+      refused: of('bihaRefused').length,
+      target: CONFIG.TELEMETRY.BIHA_TARGET_PER_GAME,
+    },
+    itlubha: bySide(calls),
+    defaults: bySide(defaults),
+    muqassa: of('muqassa').length,
+    azm: { used: of('azm').length, players: s.players.length },
+    face: {
+      min: faceMin, max: faceMax, spread: faceMax - faceMin,
+      final: Object.fromEntries(s.players.map((p) => [p.id, p.face])),
+    },
+    // in season order; a season the game never reached shows reached: false
+    occasions: s.occasions.map((o, i) => {
+      const rows = reckonings.filter((e) => e.occasionId === o.id);
+      return {
+        season: i + 1, id: o.id, nameAr: o.nameAr,
+        reached: rows.length > 0,
+        met: rows.filter((e) => e.met).length,
+        failed: rows.filter((e) => !e.met).length,
+      };
+    }),
+    perPlayer: s.players.map((p) => ({
+      id: p.id, nameAr: p.nameAr,
+      biha: sales.filter((e) => e.playerId === p.id).length,
+      itlubha: calls.filter((e) => e.playerId === p.id).length,
+      defaults: defaults.filter((e) => e.playerId === p.id).length,
+      faceFinal: p.face,
+    })),
+    politenessCollapse: sales.length < CONFIG.TELEMETRY.BIHA_TARGET_PER_GAME,
+  };
+}
+
 /* ------------------------------------------------------------------ export --- */
 
 const ENGINE = {
   CONFIG, SUITS, SUIT_AR, OCCASION_POOL, DECK_SIZE,
   RuleError, createGame, reduce, A,
-  assertInvariants,
+  assertInvariants, summarizeGame,
   // read-only helpers, useful to the UI and the tests
   buildDeck, player, findToken, tokenLocation, freeTokens, tokensHeldBy,
   totalValue, suitTotals, meetsRequirement, currentOccasion, isNakran,
@@ -1268,6 +1351,7 @@ let UI = {
   publicLog: [],        // rolling public history
   interlude: null,
   endEvents: null,
+  showJson: false,      // the telemetry JSON box on the end screen
   toast: null,
 };
 let toastTimer = null;
@@ -1863,10 +1947,75 @@ function renderEnd(){
         <td>${i + 1}</td><td style="color:${seatColor(r.playerId)}"><b>${esc(r.nameAr)}</b></td>
         <td><b>${r.face}</b></td><td>${r.foreignTokensHeld}</td><td>${r.nakranHeld}</td></tr>`).join('')}
     </table>
+    ${renderTelemetry()}
     <div style="text-align:center; margin-top:16px">
       <button class="btn big" data-a="newgame">مجلس جديد</button>
     </div>
   </div>`;
+}
+
+/* Phase 3 — دفتر التجربة. Pure presentation over E.summarizeGame(G); the
+   numbers this screen exists to collect are defined in CLAUDE.md/RULES.md §11. */
+function telemetryJson(){
+  return JSON.stringify({ ...E.summarizeGame(G), finishedAt: new Date().toISOString() }, null, 2);
+}
+
+function renderTelemetry(){
+  const t = E.summarizeGame(G);
+  const tile = (val, ar, sub, flag) => `<div class="metric${flag ? ` ${flag}` : ''}">
+    <div class="m-val">${val}</div><div class="m-label">${ar}</div><div class="m-sub">${sub}</div></div>`;
+
+  const collapsed = t.politenessCollapse;
+  const headline = collapsed
+    ? `<b class="bad">⚠ مجاملة زايدة</b> — بيعها ${t.biha.completed} فقط (الهدف: ${t.biha.target} فأكثر).
+       <span class="en">politeness-collapse check: sales below target</span>`
+    : `<b class="good">✓ المجلس اشتغل</b> — بيعها ${t.biha.completed} (الهدف: ${t.biha.target} فأكثر).
+       <span class="en">politeness-collapse check: passed</span>`;
+
+  const occRows = t.occasions.map((o) => {
+    const total = o.met + o.failed;
+    const pct = total ? Math.round((o.failed / total) * 100) : 0;
+    return `<tr><td>${o.season}</td><td>${esc(o.nameAr)}</td>
+      <td>${o.reached ? o.met : '—'}</td>
+      <td${o.reached && o.failed > o.met ? ' class="bad"' : ''}>${o.reached ? o.failed : '—'}</td>
+      <td style="width:30%"><div class="bar"><i style="width:${pct}%"></i></div></td></tr>`;
+  }).join('');
+
+  const playerRows = t.perPlayer.map((p) => `<tr>
+    <td style="color:${seatColor(p.id)}"><b>${esc(p.nameAr)}</b></td>
+    <td>${p.biha}</td><td>${p.itlubha}</td>
+    <td${p.defaults > 1 ? ' class="bad"' : ''}>${p.defaults}</td>
+    <td><b>${p.faceFinal}</b></td></tr>`).join('');
+
+  return `
+    <h3 style="margin-top:16px">دفتر التجربة <span class="en">playtest telemetry</span></h3>
+    <div class="bignote">${headline}</div>
+    <div class="metricgrid">
+      ${tile(t.biha.completed, 'بيعها', `sales · target ≥${t.biha.target} (+ ${t.biha.refused} refused)`,
+        collapsed ? 'flag-bad' : 'flag-ok')}
+      ${tile(t.itlubha.total, 'اطلبها', `calls · ${t.itlubha.maroof} معروف / ${t.itlubha.fazaa} فزعة`)}
+      ${tile(t.defaults.total, 'نكول', `defaults · ${t.defaults.maroof} معروف / ${t.defaults.fazaa} فزعة`)}
+      ${tile(t.muqassa, 'مقاصّة', 'mutual cancels')}
+      ${tile(`${t.azm.used}<span style="font-size:.55em; color:var(--muted)">/${t.azm.players}</span>`,
+        'عزم', 'azimas used / players')}
+      ${tile(`<span dir="ltr">${t.face.min}–${t.face.max}</span>`, 'مدى الوجاهة', `face spread (span ${t.face.spread})`)}
+    </div>
+    <h3 style="margin-top:14px">المناسبات <span class="en">occasions — who failed what</span></h3>
+    <table class="score">
+      <tr><th>الموسم</th><th>المناسبة</th><th>نجحوا</th><th>فشلوا</th><th></th></tr>
+      ${occRows}
+    </table>
+    <h3 style="margin-top:14px">لكل لاعب <span class="en">per player</span></h3>
+    <table class="score">
+      <tr><th>اللاعب</th><th>بيعها</th><th>اطلبها</th><th>نكول</th><th>الوجاهة</th></tr>
+      ${playerRows}
+    </table>
+    <div style="text-align:center; margin-top:14px">
+      <button class="btn" data-a="copyjson">نسخ JSON <span class="en" style="color:inherit; opacity:.8">copy telemetry</span></button>
+      <button class="btn sec" data-a="togglejson">${UI.showJson ? 'إخفاء JSON' : 'إظهار JSON'} <span class="en">${UI.showJson ? 'hide' : 'show'}</span></button>
+    </div>
+    ${UI.showJson ? `<pre class="json">${esc(telemetryJson())}</pre>
+      <div class="subtle" style="text-align:center">انسخه والصقه في ملاحظات جلسة اللعب</div>` : ''}`;
 }
 
 /* ------------------------------------------------------------- handlers --- */
@@ -1932,7 +2081,7 @@ const HANDLE = {
     if (names.length < CFG.PLAYERS_MIN) { toast(`نحتاج ${CFG.PLAYERS_MIN} أسماء على الأقل`); return; }
     if (new Set(names).size !== names.length) { toast('الأسماء متكررة — ميّزوها'); return; }
     G = E.createGame({ playerNames: names, seed: (Math.random() * 2 ** 31) | 0 });
-    UI = { ...UI, wizard: null, handoff: null, announce: [], publicLog: [], interlude: null, endEvents: null, toast: null };
+    UI = { ...UI, wizard: null, handoff: null, announce: [], publicLog: [], interlude: null, endEvents: null, showJson: false, toast: null };
     routeToViewer();
   },
   reveal(){ UI.stage = 'play'; render(); },
@@ -1977,6 +2126,14 @@ const HANDLE = {
     if (ended) { UI.stage = 'end'; render(); } else routeToViewer();
   },
   newgame(){ location.reload(); },
+  togglejson(){ UI.showJson = !UI.showJson; render(); },
+  copyjson(){
+    const text = telemetryJson();
+    const fallback = () => { UI.showJson = true; render(); toast('تعذّر النسخ التلقائي — انسخه يدويًا من الصندوق'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => toast('نُسخ الدفتر ✓ الصقه في ملاحظات الجلسة'), fallback);
+    } else fallback();
+  },
 };
 
 document.addEventListener('click', (e) => {
