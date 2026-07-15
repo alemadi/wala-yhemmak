@@ -96,6 +96,13 @@ table.score th, table.score td{border-bottom:1px solid var(--line); padding:6px 
 .sidechip{font-weight:700}
 .sidechip.fazaa{color:var(--bad)} .sidechip.maroof{color:var(--good)}
 .bignote{background:#fff3df; border:1px dashed var(--accent); border-radius:10px; padding:8px 12px; margin:8px 0}
+.telemetry{border:1px solid var(--line); border-radius:10px; background:#fffdf7; padding:2px 12px}
+.telemetry>summary{cursor:pointer; font-weight:700; padding:8px 0}
+.tm-body{padding:4px 0 10px}
+.tm-row{display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding:5px 0; border-bottom:1px solid var(--line)}
+.tm-row.ok b{color:var(--good)} .tm-row.miss b{color:var(--bad)}
+.tm-occs{margin-top:8px}
+.tm-occ{display:flex; justify-content:space-between; gap:10px; padding:3px 0; font-size:.9em}
 </style>
 </head>
 <body>
@@ -163,6 +170,11 @@ const CONFIG = {
   SCORE_FOREIGN_TOKEN_HOLDER: 1,
   SCORE_FOREIGN_TOKEN_OWNER: -1,
   SCORE_NAKRAN: 2,
+
+  // Phase 3 playtest health target (RULES.md §11): sales (بيعها) per game the
+  // table should hit. Miss it across tables and §11's first fix is to drop the
+  // بيعها cost to 0 and raise نكران — so this number is the one to watch.
+  TELEMETRY_BIHA_TARGET: 2,
 
   /* --- GAPS: RULES.md does not settle these. Defaults chosen below, each one
      flagged in the build report. Flip a switch here to change the reading. --- */
@@ -643,6 +655,80 @@ function endGame(s) {
     shared: contenders.length > 1,
   };
   log(s, 'gameEnd', { winnerIds: s.finalScores.winnerIds, shared: s.finalScores.shared });
+}
+
+/* --------------------------------------------------------------- telemetry ---
+   Phase 3 playtest instrumentation. Pure: folds the existing event log into a
+   summary — reads state, logs nothing, invents no new events. Every count comes
+   from an event the engine already writes. See CLAUDE.md "Telemetry" & RULES §11.
+   Politeness collapse is the #1 design risk this build exists to measure.       */
+function summarizeTelemetry(s) {
+  const L = s.log;
+  const count = (type) => L.filter((e) => e.type === type).length;
+
+  // اطلبها calls and نكران/معروف defaults, split by side.
+  const itlubha = { maroof: 0, fazaa: 0 };
+  const defaults = { maroof: 0, fazaa: 0 };
+  for (const e of L) {
+    if (e.type === 'itlubha' && e.side in itlubha) itlubha[e.side]++;
+    if (e.type === 'default' && e.side in defaults) defaults[e.side]++;
+  }
+
+  // Occasions: one reckoning per player per season, so group by season (each of
+  // the 5 seasons runs a distinct occasion). wajaha winner is attached by season.
+  const bySeason = new Map();
+  for (const e of L) {
+    if (e.type !== 'reckoning') continue;
+    if (!bySeason.has(e.season)) {
+      const occ = OCCASION_POOL.find((o) => o.id === e.occasionId);
+      bySeason.set(e.season, {
+        season: e.season,
+        nameAr: occ ? occ.nameAr : e.occasionId,
+        metBy: 0, failedBy: 0, wajahaId: null,
+      });
+    }
+    const row = bySeason.get(e.season);
+    if (e.met) row.metBy++; else row.failedBy++;
+  }
+  for (const e of L) {
+    if (e.type === 'wajaha' && !e.tie && bySeason.has(e.season)) {
+      bySeason.get(e.season).wajahaId = e.playerId;
+    }
+  }
+
+  const nameById = Object.fromEntries(s.players.map((p) => [p.id, p.nameAr]));
+  const faces = s.players.map((p) => p.face);
+  const bihaCount = count('biha');
+
+  return {
+    game: 'wala-yhemmak',
+    players: s.players.length,
+    seasons: CONFIG.SEASONS,
+    counts: {
+      biha: bihaCount,
+      bihaRefused: count('bihaRefused'),
+      itlubha: { total: itlubha.maroof + itlubha.fazaa, ...itlubha },
+      defaults: { total: defaults.maroof + defaults.fazaa, ...defaults },
+      sanid: count('sanid'),
+      sanidRefused: count('sanidRefused'),
+      istarid: count('istarid'),
+      muqassa: count('muqassa'),
+      azm: count('azm'),
+    },
+    bihaTarget: CONFIG.TELEMETRY_BIHA_TARGET,
+    bihaTargetMet: bihaCount >= CONFIG.TELEMETRY_BIHA_TARGET,
+    occasions: [...bySeason.values()]
+      .sort((a, b) => a.season - b.season)
+      .map((o) => ({
+        season: o.season, nameAr: o.nameAr,
+        failedBy: o.failedBy, metBy: o.metBy,
+        wajaha: o.wajahaId ? nameById[o.wajahaId] : null,
+      })),
+    faceFinal: Object.fromEntries(s.players.map((p) => [p.nameAr, p.face])),
+    faceSpread: faces.length ? Math.max(...faces) - Math.min(...faces) : 0,
+    winners: s.finalScores ? s.finalScores.winnerIds.map((id) => nameById[id]) : [],
+    shared: s.finalScores ? s.finalScores.shared : false,
+  };
 }
 
 /* ------------------------------------------------------------------ guards --- */
@@ -1231,7 +1317,7 @@ function assertInvariants(s, where = '') {
 const ENGINE = {
   CONFIG, SUITS, SUIT_AR, OCCASION_POOL, DECK_SIZE,
   RuleError, createGame, reduce, A,
-  assertInvariants,
+  assertInvariants, summarizeTelemetry,
   // read-only helpers, useful to the UI and the tests
   buildDeck, player, findToken, tokenLocation, freeTokens, tokensHeldBy,
   totalValue, suitTotals, meetsRequirement, currentOccasion, isNakran,
@@ -1295,6 +1381,28 @@ function toast(msg){
   render();
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { UI.toast = null; render(); }, 4200);
+}
+
+/* Copy text to the clipboard. Prefers the async Clipboard API, falls back to a
+   hidden textarea + execCommand for older/insecure-context browsers. */
+function copyToClipboard(text){
+  const ok = () => toast('تم نسخ دفتر الجلسة');
+  const legacy = () => {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    let done = false;
+    try { done = document.execCommand('copy'); } catch (e) { done = false; }
+    document.body.removeChild(ta);
+    done ? ok() : toast('تعذّر النسخ — انسخ يدويًا');
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(ok, legacy);
+  } else {
+    legacy();
+  }
 }
 
 /* ------------------------------------------------------ engine dispatch --- */
@@ -1846,6 +1954,9 @@ function renderInterlude(){
 
 function renderEnd(){
   const fs = G.finalScores;
+  const tm = E.summarizeTelemetry(G);
+  UI.telemetryJSON = JSON.stringify(tm, null, 2);
+  const c = tm.counts;
   const ledger = (UI.endEvents || []).map((e) => {
     if (e.type === 'scoreForeignToken')
       return `قطعة ${N(e.ownerId)} (${SIDE_AR[e.side]}) بيد ${N(e.holderId)}: +${CFG.SCORE_FOREIGN_TOKEN_HOLDER} له، ${CFG.SCORE_FOREIGN_TOKEN_OWNER} على صاحبها`;
@@ -1863,6 +1974,34 @@ function renderEnd(){
         <td>${i + 1}</td><td style="color:${seatColor(r.playerId)}"><b>${esc(r.nameAr)}</b></td>
         <td><b>${r.face}</b></td><td>${r.foreignTokensHeld}</td><td>${r.nakranHeld}</td></tr>`).join('')}
     </table>
+    <details class="telemetry" style="margin-top:16px">
+      <summary>دفتر الجلسة <span class="en">playtest telemetry</span></summary>
+      <div class="tm-body">
+        <div class="tm-row ${tm.bihaTargetMet ? 'ok' : 'miss'}">
+          <span>بيعها <span class="en">sales</span></span>
+          <b>${c.biha}${c.bihaRefused ? ` <span class="subtle">(مرفوضة ${c.bihaRefused})</span>` : ''} — ${tm.bihaTargetMet ? '✓' : '✗'} الهدف ≥${tm.bihaTarget}</b>
+        </div>
+        <div class="tm-row"><span>اطلبها <span class="en">calls</span></span>
+          <b>${c.itlubha.total} <span class="subtle">(معروف ${c.itlubha.maroof} · فزعة ${c.itlubha.fazaa})</span></b></div>
+        <div class="tm-row"><span>نكران السداد <span class="en">defaults</span></span>
+          <b>${c.defaults.total} <span class="subtle">(معروف ${c.defaults.maroof} · فزعة ${c.defaults.fazaa})</span></b></div>
+        <div class="tm-row"><span>ساند <span class="en">support</span></span>
+          <b>${c.sanid}${c.sanidRefused ? ` <span class="subtle">(مرفوضة ${c.sanidRefused})</span>` : ''}</b></div>
+        <div class="tm-row"><span>استرد · مقاصّة · عزم</span>
+          <b>${c.istarid} · ${c.muqassa} · ${c.azm}</b></div>
+        <div class="tm-row"><span>مدى الوجاهة <span class="en">face spread</span></span>
+          <b>${tm.faceSpread}</b></div>
+        <div class="tm-occs">
+          ${tm.occasions.map((o) => `<div class="tm-occ">
+            <span>· ${esc(o.nameAr)}</span>
+            <span class="subtle">فشل ${o.failedBy}/${o.failedBy + o.metBy}${o.wajaha ? ` — الوجاهة ${esc(o.wajaha)}` : ' — لا وجاهة'}</span>
+          </div>`).join('')}
+        </div>
+        <div style="text-align:center; margin-top:12px">
+          <button class="btn sec" data-a="copytelemetry">نسخ JSON 📋</button>
+        </div>
+      </div>
+    </details>
     <div style="text-align:center; margin-top:16px">
       <button class="btn big" data-a="newgame">مجلس جديد</button>
     </div>
@@ -1977,6 +2116,7 @@ const HANDLE = {
     if (ended) { UI.stage = 'end'; render(); } else routeToViewer();
   },
   newgame(){ location.reload(); },
+  copytelemetry(){ copyToClipboard(UI.telemetryJSON || ''); },
 };
 
 document.addEventListener('click', (e) => {
